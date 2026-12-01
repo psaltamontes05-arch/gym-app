@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Dumbbell, Plus } from 'lucide-react'
+import { Check, Dumbbell, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import RestTimer from '../components/RestTimer'
-import { GlassCard, Page } from '../components/ui'
+import { GlassCard, Page, PrimaryButton } from '../components/ui'
 import { getRoutine, listSetsForLog, startOrGetLogForDate, upsertSet } from '../lib/api'
 import type { RoutineWithExercises, WorkoutSet } from '../types'
 
@@ -15,11 +15,13 @@ function todayStr() {
 
 export default function WorkoutLog() {
   const { routineId } = useParams()
+  const navigate = useNavigate()
   const [routine, setRoutine] = useState<RoutineWithExercises | null>(null)
   const [logId, setLogId] = useState<string | null>(null)
   const [setsByExercise, setSetsByExercise] = useState<Record<string, SetRow[]>>({})
   const [loading, setLoading] = useState(true)
   const [savedPulse, setSavedPulse] = useState<string | null>(null)
+  const [finished, setFinished] = useState(false)
   const date = useMemo(todayStr, [])
 
   useEffect(() => {
@@ -87,6 +89,12 @@ export default function WorkoutLog() {
         [exerciseName]: [...rows, { set_number: nextNumber, kg: '', reps: '', failed: true }],
       }
     })
+  }
+
+  function handleFinish() {
+    if (navigator.vibrate) navigator.vibrate([30, 40, 60])
+    setFinished(true)
+    setTimeout(() => navigate('/'), 1400)
   }
 
   if (loading || !routine) {
@@ -175,6 +183,38 @@ export default function WorkoutLog() {
           </div>
         ))}
       </div>
+
+      <PrimaryButton onClick={handleFinish} className="mt-8">
+        Terminar entreno
+      </PrimaryButton>
+
+      <AnimatePresence>
+        {finished && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 18 }}
+              className="flex flex-col items-center gap-4"
+            >
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.1, type: 'spring', stiffness: 400, damping: 15 }}
+                className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-400"
+              >
+                <Check size={36} strokeWidth={3} className="text-black" />
+              </motion.div>
+              <p className="font-semibold text-white">¡Entreno guardado!</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Page>
   )
 }

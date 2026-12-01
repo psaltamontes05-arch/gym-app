@@ -1,5 +1,8 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowRight, Dumbbell } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { GlassCard, Page } from '../components/ui'
 import { listRoutines } from '../lib/api'
 import type { Routine } from '../types'
 
@@ -20,34 +23,49 @@ export default function Home() {
   })
 
   return (
-    <div className="flex-1 px-5 py-6">
-      <p className="text-sm capitalize text-gray-400">{today}</p>
-      <h1 className="mb-6 text-2xl font-semibold text-white">¿Qué toca hoy?</h1>
+    <Page>
+      <p className="text-sm capitalize text-dim">{today}</p>
+      <h1 className="mb-6 text-[28px] font-bold tracking-tight text-white">¿Qué toca hoy?</h1>
 
-      {loading && <p className="text-gray-400">Cargando...</p>}
+      {loading && <GlassCard className="h-24 animate-pulse" />}
 
       {!loading && routines.length === 0 && (
-        <div className="rounded-xl border border-gray-800 p-5 text-center text-gray-400">
-          Aún no tienes rutinas.
-          <Link to="/entrenamiento/nueva" className="mt-3 block font-medium text-blue-500">
-            Crear tu primera rutina →
+        <GlassCard className="flex flex-col items-center gap-3 p-6 text-center">
+          <Dumbbell size={28} className="text-white/40" />
+          <p className="text-dim">Aún no tienes rutinas.</p>
+          <Link to="/entrenamiento/nueva" className="font-medium text-white underline underline-offset-2">
+            Crear tu primera rutina
           </Link>
-        </div>
+        </GlassCard>
       )}
 
       <div className="flex flex-col gap-3">
-        {routines.map((r) => (
-          <Link
-            key={r.id}
-            to={`/entrenamiento/${r.id}/log`}
-            className="flex items-center gap-3 rounded-xl border border-gray-800 bg-gray-900/40 p-4"
-          >
-            <span className="h-3 w-3 rounded-full" style={{ background: r.color }} />
-            <span className="font-medium text-white">{r.name}</span>
-            <span className="ml-auto text-gray-500">Empezar →</span>
-          </Link>
-        ))}
+        <AnimatePresence>
+          {routines.map((r, i) => (
+            <motion.div
+              key={r.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <Link to={`/entrenamiento/${r.id}/log`}>
+                <motion.div whileTap={{ scale: 0.97 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }}>
+                  <GlassCard className="flex items-center gap-3 p-4">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+                      style={{ background: `${r.color}26`, color: r.color }}
+                    >
+                      <Dumbbell size={18} strokeWidth={2.2} />
+                    </span>
+                    <span className="font-medium text-white">{r.name}</span>
+                    <ArrowRight size={18} className="ml-auto text-white/40" />
+                  </GlassCard>
+                </motion.div>
+              </Link>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
-    </div>
+    </Page>
   )
 }

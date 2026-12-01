@@ -5,21 +5,26 @@ import {
   endOfWeek,
   format,
   isSameMonth,
+  isToday,
   startOfMonth,
   startOfWeek,
   subMonths,
 } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ChevronLeft, ChevronRight, Flame, LogOut, Moon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { listLogsInRange } from '../lib/api'
 import { computeRestDays, computeStreakWeeks } from '../lib/stats'
 import { supabase } from '../lib/supabase'
+import { GlassCard, Page } from '../components/ui'
 import type { LogWithSets } from '../types'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 export default function Calendar() {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [direction, setDirection] = useState(1)
   const [logs, setLogs] = useState<LogWithSets[]>([])
   const [statsLogs, setStatsLogs] = useState<LogWithSets[]>([])
   const [email, setEmail] = useState<string | null>(null)
@@ -52,74 +57,109 @@ export default function Calendar() {
   const streakWeeks = useMemo(() => computeStreakWeeks(datesWithWorkout, new Date()), [datesWithWorkout])
   const restDays = useMemo(() => computeRestDays(datesWithWorkout, 30, new Date()), [datesWithWorkout])
 
+  function go(delta: number) {
+    setDirection(delta)
+    setMonth((m) => (delta > 0 ? addMonths(m, 1) : subMonths(m, 1)))
+  }
+
   return (
-    <div className="flex-1 px-5 py-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-white">Perfil</h1>
-        {email && <span className="text-xs text-gray-500">{email}</span>}
+    <Page>
+      <div className="mb-5 flex items-center justify-between">
+        <h1 className="text-[28px] font-bold tracking-tight text-white">Perfil</h1>
+        {email && <span className="max-w-[140px] truncate text-xs text-dim">{email}</span>}
       </div>
 
-      <div className="mb-5 flex overflow-hidden rounded-xl border border-gray-800">
-        <div className="flex-1 p-3 text-center">
-          <div className="text-sm text-orange-400">🔥 Racha</div>
-          <div className="text-lg font-semibold text-white">{streakWeeks} semanas</div>
-        </div>
-        <div className="w-px bg-gray-800" />
-        <div className="flex-1 p-3 text-center">
-          <div className="text-sm text-blue-400">🌙 Descanso</div>
-          <div className="text-lg font-semibold text-white">{restDays} días</div>
-        </div>
-      </div>
-
-      <div className="mb-3 flex items-center justify-between">
-        <button onClick={() => setMonth((m) => subMonths(m, 1))} className="px-2 text-gray-400">
-          ←
-        </button>
-        <span className="font-medium capitalize text-white">
-          {format(month, 'MMMM yyyy', { locale: es })}
-        </span>
-        <button onClick={() => setMonth((m) => addMonths(m, 1))} className="px-2 text-gray-400">
-          →
-        </button>
-      </div>
-
-      <div className="grid grid-cols-7 gap-y-2 text-center">
-        {WEEKDAYS.map((d) => (
-          <span key={d} className="text-xs text-gray-500">
-            {d}
+      <div className="mb-5 flex gap-3">
+        <GlassCard className="flex flex-1 items-center gap-3 p-4">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500/15 text-orange-400">
+            <Flame size={17} fill="currentColor" />
           </span>
-        ))}
-
-        {days.map((day) => {
-          const key = format(day, 'yyyy-MM-dd')
-          const log = logsByDate[key]
-          const inMonth = isSameMonth(day, month)
-          return (
-            <div key={key} className="flex flex-col items-center gap-1">
-              <div
-                className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${
-                  log ? 'text-white' : inMonth ? 'text-gray-300' : 'text-gray-700'
-                }`}
-                style={log ? { background: log.routine?.color ?? '#3b82f6' } : undefined}
-              >
-                {day.getDate()}
-              </div>
-              {log && (
-                <span className="max-w-[48px] truncate text-[10px] text-gray-400">
-                  {log.routine?.name}
-                </span>
-              )}
-            </div>
-          )
-        })}
+          <div>
+            <div className="text-[11px] text-dim">Racha</div>
+            <div className="font-semibold text-white">{streakWeeks} semanas</div>
+          </div>
+        </GlassCard>
+        <GlassCard className="flex flex-1 items-center gap-3 p-4">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-500/15 text-sky-400">
+            <Moon size={16} fill="currentColor" />
+          </span>
+          <div>
+            <div className="text-[11px] text-dim">Descanso</div>
+            <div className="font-semibold text-white">{restDays} días</div>
+          </div>
+        </GlassCard>
       </div>
 
-      <button
+      <GlassCard className="overflow-hidden p-4">
+        <div className="mb-4 flex items-center justify-between">
+          <motion.button whileTap={{ scale: 0.85 }} onClick={() => go(-1)} className="p-1 text-white/50">
+            <ChevronLeft size={20} />
+          </motion.button>
+          <span className="font-semibold capitalize text-white">
+            {format(month, 'MMMM yyyy', { locale: es })}
+          </span>
+          <motion.button whileTap={{ scale: 0.85 }} onClick={() => go(1)} className="p-1 text-white/50">
+            <ChevronRight size={20} />
+          </motion.button>
+        </div>
+
+        <div className="grid grid-cols-7 pb-2 text-center">
+          {WEEKDAYS.map((d) => (
+            <span key={d} className="text-[11px] text-white/30">
+              {d}
+            </span>
+          ))}
+        </div>
+
+        <div className="overflow-hidden">
+          <AnimatePresence mode="wait" custom={direction}>
+            <motion.div
+              key={month.toISOString()}
+              custom={direction}
+              initial={{ x: direction > 0 ? 40 : -40, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: direction > 0 ? -40 : 40, opacity: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="grid grid-cols-7 gap-y-2.5"
+            >
+              {days.map((day) => {
+                const key = format(day, 'yyyy-MM-dd')
+                const log = logsByDate[key]
+                const inMonth = isSameMonth(day, month)
+                return (
+                  <div key={key} className="flex flex-col items-center gap-1">
+                    <div
+                      className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${
+                        log
+                          ? 'font-medium text-black'
+                          : isToday(day)
+                            ? 'border border-white/30 text-white'
+                            : inMonth
+                              ? 'text-white/70'
+                              : 'text-white/15'
+                      }`}
+                      style={log ? { background: log.routine?.color ?? '#fff' } : undefined}
+                    >
+                      {day.getDate()}
+                    </div>
+                    <span className="h-3 max-w-[40px] truncate text-[9px] text-white/35">
+                      {log?.routine?.name ?? ''}
+                    </span>
+                  </div>
+                )
+              })}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </GlassCard>
+
+      <motion.button
+        whileTap={{ scale: 0.97 }}
         onClick={() => supabase.auth.signOut()}
-        className="mt-8 text-sm text-gray-500"
+        className="mt-6 flex items-center gap-2 self-start text-sm text-white/35"
       >
-        Cerrar sesión
-      </button>
-    </div>
+        <LogOut size={14} /> Cerrar sesión
+      </motion.button>
+    </Page>
   )
 }

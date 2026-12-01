@@ -12,7 +12,11 @@ function AppShell() {
   const { session, loading } = useAuth()
 
   if (loading) {
-    return <div className="flex flex-1 items-center justify-center text-gray-400">Cargando...</div>
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-white" />
+      </div>
+    )
   }
 
   if (!session) {

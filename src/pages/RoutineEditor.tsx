@@ -1,5 +1,8 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { Check, Clock, Dumbbell, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { GlassCard, Page, PrimaryButton, TextInput } from '../components/ui'
 import {
   addExercise,
   createRoutine,
@@ -11,7 +14,7 @@ import {
 import { getErrorMessage } from '../lib/errors'
 import type { RoutineWithExercises } from '../types'
 
-const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4']
+const COLORS = ['#ffffff', '#ef4444', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4']
 
 export default function RoutineEditor() {
   const { routineId } = useParams()
@@ -24,6 +27,7 @@ export default function RoutineEditor() {
   const [newExerciseName, setNewExerciseName] = useState('')
   const [loading, setLoading] = useState(!isNew)
   const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
 
   useEffect(() => {
     if (!routineId) return
@@ -36,11 +40,13 @@ export default function RoutineEditor() {
     e.preventDefault()
     if (!name.trim()) return
     setError(null)
+    setCreating(true)
     try {
       const created = await createRoutine(name.trim(), color)
       navigate(`/entrenamiento/${created.id}`, { replace: true })
     } catch (err) {
       setError(getErrorMessage(err))
+      setCreating(false)
     }
   }
 
@@ -102,102 +108,134 @@ export default function RoutineEditor() {
 
   if (isNew) {
     return (
-      <div className="flex-1 px-5 py-6">
-        <h1 className="mb-6 text-2xl font-semibold text-white">Nueva rutina</h1>
+      <Page>
+        <h1 className="mb-6 text-[28px] font-bold tracking-tight text-white">Nueva rutina</h1>
         <form onSubmit={handleCreate} className="flex flex-col gap-4">
-          <input
+          <TextInput
             autoFocus
             placeholder="Nombre (ej. Pecho Day)"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-blue-500"
           />
-          <div className="flex gap-2">
+          <div className="flex gap-3">
             {COLORS.map((c) => (
-              <button
+              <motion.button
                 key={c}
                 type="button"
+                whileTap={{ scale: 0.85 }}
                 onClick={() => setColor(c)}
-                className="h-8 w-8 rounded-full"
-                style={{ background: c, outline: color === c ? '2px solid white' : 'none' }}
-              />
+                className="relative flex h-9 w-9 items-center justify-center rounded-full"
+                style={{ background: c }}
+              >
+                {color === c && <Check size={16} strokeWidth={3} className={c === '#ffffff' ? 'text-black' : 'text-white'} />}
+              </motion.button>
             ))}
           </div>
           {error && <p className="text-sm text-red-400">{error}</p>}
-          <button type="submit" className="rounded-lg bg-blue-600 py-3 font-medium text-white">
-            Crear rutina
-          </button>
+          <PrimaryButton type="submit" disabled={creating} className="mt-2">
+            {creating ? 'Creando...' : 'Crear rutina'}
+          </PrimaryButton>
         </form>
-      </div>
+      </Page>
     )
   }
 
   if (loading || !routine) {
-    return <div className="flex-1 px-5 py-6 text-gray-400">Cargando...</div>
+    return (
+      <Page>
+        <GlassCard className="h-24 animate-pulse" />
+      </Page>
+    )
   }
 
   return (
-    <div className="flex-1 px-5 py-6">
-      <div className="mb-6 flex items-center gap-2">
-        <span className="h-3 w-3 rounded-full" style={{ background: routine.color }} />
-        <h1 className="text-2xl font-semibold text-white">{routine.name}</h1>
+    <Page>
+      <div className="mb-6 flex items-center gap-3">
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
+          style={{ background: `${routine.color}26`, color: routine.color }}
+        >
+          <Dumbbell size={20} strokeWidth={2.2} />
+        </span>
+        <h1 className="text-[26px] font-bold tracking-tight text-white">{routine.name}</h1>
       </div>
 
       <div className="flex flex-col gap-3">
-        {routine.exercises.map((ex) => (
-          <div key={ex.id} className="rounded-xl border border-gray-800 bg-gray-900/40 p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="font-medium text-blue-400">{ex.name}</span>
-              <button
-                onClick={() => handleDeleteExercise(ex.id)}
-                className="text-sm text-gray-500"
-              >
-                Eliminar
-              </button>
-            </div>
-            <div className="flex gap-4 text-sm text-gray-400">
-              <label className="flex items-center gap-2">
-                Series
-                <input
-                  type="number"
-                  min={1}
-                  value={ex.target_sets}
-                  onChange={(e) => handleUpdateSets(ex.id, Number(e.target.value))}
-                  className="w-14 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-white"
-                />
-              </label>
-              <label className="flex items-center gap-2">
-                Descanso (s)
-                <input
-                  type="number"
-                  min={0}
-                  step={15}
-                  value={ex.rest_seconds}
-                  onChange={(e) => handleUpdateRest(ex.id, Number(e.target.value))}
-                  className="w-16 rounded border border-gray-700 bg-gray-900 px-2 py-1 text-white"
-                />
-              </label>
-            </div>
-          </div>
-        ))}
+        <AnimatePresence>
+          {routine.exercises.map((ex) => (
+            <motion.div
+              key={ex.id}
+              layout
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0 }}
+            >
+              <GlassCard className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="font-medium text-white">{ex.name}</span>
+                  <motion.button
+                    whileTap={{ scale: 0.85 }}
+                    onClick={() => handleDeleteExercise(ex.id)}
+                    className="text-white/30"
+                  >
+                    <Trash2 size={16} />
+                  </motion.button>
+                </div>
+                <div className="flex gap-3 text-sm text-dim">
+                  <label className="flex flex-1 items-center gap-2 rounded-xl bg-white/5 px-3 py-2">
+                    <ListChecks size={15} />
+                    <input
+                      type="number"
+                      min={1}
+                      value={ex.target_sets}
+                      onChange={(e) => handleUpdateSets(ex.id, Number(e.target.value))}
+                      className="w-10 bg-transparent text-white outline-none"
+                    />
+                    series
+                  </label>
+                  <label className="flex flex-1 items-center gap-2 rounded-xl bg-white/5 px-3 py-2">
+                    <Clock size={15} />
+                    <input
+                      type="number"
+                      min={0}
+                      step={15}
+                      value={ex.rest_seconds}
+                      onChange={(e) => handleUpdateRest(ex.id, Number(e.target.value))}
+                      className="w-12 bg-transparent text-white outline-none"
+                    />
+                    seg
+                  </label>
+                </div>
+              </GlassCard>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
 
       <form onSubmit={handleAddExercise} className="mt-4 flex gap-2">
-        <input
+        <TextInput
           placeholder="Nombre del ejercicio"
           value={newExerciseName}
           onChange={(e) => setNewExerciseName(e.target.value)}
-          className="flex-1 rounded-lg border border-gray-700 bg-gray-900 px-4 py-3 text-white outline-none focus:border-blue-500"
+          className="flex-1"
         />
-        <button type="submit" className="rounded-lg bg-blue-600 px-4 font-medium text-white">
-          +
-        </button>
+        <motion.button
+          type="submit"
+          whileTap={{ scale: 0.9 }}
+          className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-white"
+        >
+          <Plus size={20} strokeWidth={2.5} className="text-black" />
+        </motion.button>
       </form>
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
 
-      <button onClick={handleDeleteRoutine} className="mt-8 text-sm text-red-400">
+      <motion.button
+        whileTap={{ scale: 0.97 }}
+        onClick={handleDeleteRoutine}
+        className="mt-8 self-start text-sm text-red-400"
+      >
         Eliminar rutina
-      </button>
-    </div>
+      </motion.button>
+    </Page>
   )
 }

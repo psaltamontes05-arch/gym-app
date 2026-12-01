@@ -122,6 +122,11 @@ export async function getPreviousLog(routineId: string, beforeDate: string): Pro
   return { ...log, sets }
 }
 
+export async function deleteLog(logId: string) {
+  const { error } = await supabase.from('workout_logs').delete().eq('id', logId)
+  if (error) throw error
+}
+
 export async function getLogDetail(logId: string): Promise<LogWithSets> {
   const { data: log, error } = await supabase
     .from('workout_logs')

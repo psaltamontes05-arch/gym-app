@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion'
-import { ChevronLeft, Dumbbell } from 'lucide-react'
+import { ChevronLeft, Dumbbell, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { GlassCard, Page } from '../components/ui'
-import { getLogDetail, getRoutine } from '../lib/api'
+import { deleteLog, getLogDetail, getRoutine } from '../lib/api'
+import { getErrorMessage } from '../lib/errors'
 import type { LogWithSets, WorkoutSet } from '../types'
 
 function formatDuration(totalSeconds: number) {
@@ -19,6 +20,8 @@ export default function DayDetail() {
   const [log, setLog] = useState<LogWithSets | null>(null)
   const [exerciseOrder, setExerciseOrder] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!logId) return
@@ -43,6 +46,20 @@ export default function DayDetail() {
     })()
   }, [logId])
 
+  async function handleDelete() {
+    if (!log) return
+    if (!confirm('¿Eliminar este entreno guardado? Esto no se puede deshacer.')) return
+    setDeleting(true)
+    setError(null)
+    try {
+      await deleteLog(log.id)
+      navigate('/perfil')
+    } catch (err) {
+      setError(getErrorMessage(err))
+      setDeleting(false)
+    }
+  }
+
   if (loading || !log) {
     return (
       <Page>
@@ -60,13 +77,24 @@ export default function DayDetail() {
 
   return (
     <Page>
-      <motion.button
-        whileTap={{ scale: 0.9 }}
-        onClick={() => navigate('/perfil')}
-        className="mb-4 flex items-center gap-1 text-white/60"
-      >
-        <ChevronLeft size={20} /> Perfil
-      </motion.button>
+      <div className="mb-4 flex items-center justify-between">
+        <motion.button
+          whileTap={{ scale: 0.9 }}
+          onClick={() => navigate('/perfil')}
+          className="flex items-center gap-1 text-white/60"
+        >
+          <ChevronLeft size={20} /> Perfil
+        </motion.button>
+        <motion.button
+          whileTap={{ scale: 0.9 }}
+          onClick={handleDelete}
+          disabled={deleting}
+          className="flex items-center gap-1.5 rounded-full bg-red-400/10 px-3 py-1.5 text-sm text-red-400 disabled:opacity-50"
+        >
+          <Trash2 size={14} /> {deleting ? 'Eliminando...' : 'Eliminar'}
+        </motion.button>
+      </div>
+      {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
 
       <div className="mb-1 flex items-center gap-3">
         <span

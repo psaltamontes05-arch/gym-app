@@ -1,20 +1,29 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Dumbbell } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowRight, Check, Dumbbell } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GlassCard, Page } from '../components/ui'
-import { listRoutines } from '../lib/api'
+import { listLogsInRange, listRoutines } from '../lib/api'
 import type { Routine } from '../types'
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10)
+}
 
 export default function Home() {
   const [routines, setRoutines] = useState<Routine[]>([])
+  const [doneTodayIds, setDoneTodayIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
+  const date = useMemo(todayStr, [])
 
   useEffect(() => {
-    listRoutines()
-      .then(setRoutines)
+    Promise.all([listRoutines(), listLogsInRange(date, date)])
+      .then(([r, logs]) => {
+        setRoutines(r)
+        setDoneTodayIds(new Set(logs.filter((l) => l.routine_id).map((l) => l.routine_id as string)))
+      })
       .finally(() => setLoading(false))
-  }, [])
+  }, [date])
 
   const today = new Date().toLocaleDateString('es-ES', {
     weekday: 'long',
@@ -58,7 +67,13 @@ export default function Home() {
                       <Dumbbell size={18} strokeWidth={2.2} />
                     </span>
                     <span className="font-medium text-white">{r.name}</span>
-                    <ArrowRight size={18} className="ml-auto text-white/40" />
+                    {doneTodayIds.has(r.id) ? (
+                      <span className="ml-auto flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-medium text-emerald-400">
+                        <Check size={12} strokeWidth={3} /> Hecho hoy
+                      </span>
+                    ) : (
+                      <ArrowRight size={18} className="ml-auto text-white/40" />
+                    )}
                   </GlassCard>
                 </motion.div>
               </Link>

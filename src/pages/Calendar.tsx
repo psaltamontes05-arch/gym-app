@@ -14,6 +14,8 @@ import { es } from 'date-fns/locale'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Flame, LogOut, Moon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import DurationChart from '../components/DurationChart'
 import { listLogsInRange } from '../lib/api'
 import { computeRestDays, computeStreakWeeks } from '../lib/stats'
 import { supabase } from '../lib/supabase'
@@ -23,6 +25,7 @@ import type { LogWithSets } from '../types'
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 export default function Calendar() {
+  const navigate = useNavigate()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [direction, setDirection] = useState(1)
   const [logs, setLogs] = useState<LogWithSets[]>([])
@@ -127,7 +130,12 @@ export default function Calendar() {
                 const log = logsByDate[key]
                 const inMonth = isSameMonth(day, month)
                 return (
-                  <div key={key} className="flex flex-col items-center gap-1">
+                  <motion.div
+                    key={key}
+                    whileTap={log ? { scale: 0.85 } : undefined}
+                    onClick={() => log && navigate(`/perfil/entreno/${log.id}`)}
+                    className={`flex flex-col items-center gap-1 ${log ? 'cursor-pointer' : ''}`}
+                  >
                     <div
                       className={`flex h-8 w-8 items-center justify-center rounded-full text-sm ${
                         log
@@ -145,13 +153,15 @@ export default function Calendar() {
                     <span className="h-3 max-w-[40px] truncate text-[9px] text-white/35">
                       {log?.routine?.name ?? ''}
                     </span>
-                  </div>
+                  </motion.div>
                 )
               })}
             </motion.div>
           </AnimatePresence>
         </div>
       </GlassCard>
+
+      <DurationChart logs={statsLogs} />
 
       <motion.button
         whileTap={{ scale: 0.97 }}

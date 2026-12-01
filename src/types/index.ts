@@ -21,6 +21,7 @@ export type WorkoutLog = {
   routine_id: string | null
   date: string
   created_at: string
+  duration_seconds: number | null
 }
 
 export type WorkoutSet = {

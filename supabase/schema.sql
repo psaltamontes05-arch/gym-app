@@ -22,7 +22,8 @@ create table workout_logs (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   routine_id uuid references routines(id) on delete set null,
   date date not null default current_date,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  duration_seconds integer
 );
 
 create table workout_sets (

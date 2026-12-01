@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import BottomNav from './components/BottomNav'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import Calendar from './pages/Calendar'
+import DayDetail from './pages/DayDetail'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import RoutineEditor from './pages/RoutineEditor'
@@ -33,6 +34,7 @@ function AppShell() {
           <Route path="/entrenamiento/:routineId" element={<RoutineEditor />} />
           <Route path="/entrenamiento/:routineId/log" element={<WorkoutLog />} />
           <Route path="/perfil" element={<Calendar />} />
+          <Route path="/perfil/entreno/:logId" element={<DayDetail />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

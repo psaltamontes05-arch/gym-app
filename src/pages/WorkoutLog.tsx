@@ -1,10 +1,18 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ChevronLeft, Dumbbell, Plus, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import RestTimer from '../components/RestTimer'
+import RestTimerOverlay from '../components/RestTimerOverlay'
 import { GlassCard } from '../components/ui'
-import { getPreviousLog, getRoutine, listSetsForLog, startOrGetLogForDate, upsertSet } from '../lib/api'
+import {
+  getPreviousLog,
+  getRoutine,
+  listSetsForLog,
+  setLogDuration,
+  startOrGetLogForDate,
+  upsertSet,
+} from '../lib/api'
 import type { RoutineWithExercises, WorkoutSet } from '../types'
 
 type SetRow = { set_number: number; kg: string; reps: string; failed: boolean; completed: boolean }
@@ -32,7 +40,8 @@ export default function WorkoutLog() {
   const [savedPulse, setSavedPulse] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  const [restTrigger, setRestTrigger] = useState<Record<string, number>>({})
+  const [activeRest, setActiveRest] = useState<{ exerciseName: string; seconds: number; token: number } | null>(null)
+  const restTokenRef = useRef(0)
   const date = useMemo(todayStr, [])
 
   useEffect(() => {
@@ -118,8 +127,14 @@ export default function WorkoutLog() {
     if (navigator.vibrate) navigator.vibrate(willComplete ? 20 : 10)
     persist(exerciseName, nextRow)
     if (willComplete) {
-      setRestTrigger((prev) => ({ ...prev, [exerciseName]: (prev[exerciseName] ?? 0) + 1 }))
+      const restSeconds = routine?.exercises.find((e) => e.name === exerciseName)?.rest_seconds ?? 90
+      openRest(exerciseName, restSeconds)
     }
+  }
+
+  function openRest(exerciseName: string, seconds: number) {
+    restTokenRef.current += 1
+    setActiveRest({ exerciseName, seconds, token: restTokenRef.current })
   }
 
   function toggleFailed(exerciseName: string, row: SetRow) {
@@ -139,8 +154,9 @@ export default function WorkoutLog() {
     })
   }
 
-  function handleFinish() {
+  async function handleFinish() {
     if (navigator.vibrate) navigator.vibrate([30, 40, 60])
+    if (logId) await setLogDuration(logId, elapsed)
     setFinished(true)
     setTimeout(() => navigate('/'), 1400)
   }
@@ -221,7 +237,7 @@ export default function WorkoutLog() {
                 <Dumbbell size={14} strokeWidth={2.2} />
               </span>
               <h2 className="flex-1 font-medium text-white">{ex.name}</h2>
-              <RestTimer seconds={ex.rest_seconds} autoStart={restTrigger[ex.name]} />
+              <RestTimer seconds={ex.rest_seconds} onOpen={() => openRest(ex.name, ex.rest_seconds)} />
             </div>
 
             <GlassCard className="overflow-hidden p-0">
@@ -330,6 +346,17 @@ export default function WorkoutLog() {
               <p className="font-semibold text-white">¡Entreno guardado!</p>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {activeRest && (
+          <RestTimerOverlay
+            key={activeRest.token}
+            exerciseName={activeRest.exerciseName}
+            seconds={activeRest.seconds}
+            onClose={() => setActiveRest(null)}
+          />
         )}
       </AnimatePresence>
     </div>

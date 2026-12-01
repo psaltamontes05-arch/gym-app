@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import RestTimer from '../components/RestTimer'
 import RestTimerOverlay from '../components/RestTimerOverlay'
 import { GlassCard } from '../components/ui'
+import { getErrorMessage } from '../lib/errors'
 import {
   getPreviousLog,
   getRoutine,
@@ -41,6 +42,8 @@ export default function WorkoutLog() {
   const [finished, setFinished] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [activeRest, setActiveRest] = useState<{ exerciseName: string; seconds: number; token: number } | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const restTokenRef = useRef(0)
   const date = useMemo(todayStr, [])
 
@@ -53,55 +56,65 @@ export default function WorkoutLog() {
   useEffect(() => {
     if (!routineId) return
     ;(async () => {
-      const r = await getRoutine(routineId)
-      setRoutine(r)
-      const log = await startOrGetLogForDate(routineId, date)
-      setLogId(log.id)
-      const existing = await listSetsForLog(log.id)
-      const prevLog = await getPreviousLog(routineId, date)
+      try {
+        const r = await getRoutine(routineId)
+        setRoutine(r)
+        const log = await startOrGetLogForDate(routineId, date)
+        setLogId(log.id)
+        const existing = await listSetsForLog(log.id)
+        const prevLog = await getPreviousLog(routineId, date)
 
-      const prevMap: PreviousMap = {}
-      for (const s of prevLog?.sets ?? []) {
-        prevMap[s.exercise_name] ??= {}
-        prevMap[s.exercise_name][s.set_number] = { kg: s.kg, reps: s.reps }
-      }
-      setPrevious(prevMap)
-
-      const map: Record<string, SetRow[]> = {}
-      for (const ex of r.exercises) {
-        const existingForEx = existing
-          .filter((s: WorkoutSet) => s.exercise_name === ex.name)
-          .sort((a, b) => a.set_number - b.set_number)
-        const rows: SetRow[] = []
-        const count = Math.max(ex.target_sets, existingForEx.length)
-        for (let i = 1; i <= count; i++) {
-          const found = existingForEx.find((s) => s.set_number === i)
-          rows.push({
-            set_number: i,
-            kg: found?.kg != null ? String(found.kg) : '',
-            reps: found?.reps != null ? String(found.reps) : '',
-            failed: found?.failed ?? false,
-            completed: found?.completed ?? false,
-          })
+        const prevMap: PreviousMap = {}
+        for (const s of prevLog?.sets ?? []) {
+          prevMap[s.exercise_name] ??= {}
+          prevMap[s.exercise_name][s.set_number] = { kg: s.kg, reps: s.reps }
         }
-        map[ex.name] = rows
+        setPrevious(prevMap)
+
+        const map: Record<string, SetRow[]> = {}
+        for (const ex of r.exercises) {
+          const existingForEx = existing
+            .filter((s: WorkoutSet) => s.exercise_name === ex.name)
+            .sort((a, b) => a.set_number - b.set_number)
+          const rows: SetRow[] = []
+          const count = Math.max(ex.target_sets, existingForEx.length)
+          for (let i = 1; i <= count; i++) {
+            const found = existingForEx.find((s) => s.set_number === i)
+            rows.push({
+              set_number: i,
+              kg: found?.kg != null ? String(found.kg) : '',
+              reps: found?.reps != null ? String(found.reps) : '',
+              failed: found?.failed ?? false,
+              completed: found?.completed ?? false,
+            })
+          }
+          map[ex.name] = rows
+        }
+        setSetsByExercise(map)
+      } catch (err) {
+        setLoadError(getErrorMessage(err))
+      } finally {
+        setLoading(false)
       }
-      setSetsByExercise(map)
-      setLoading(false)
     })()
   }, [routineId, date])
 
   async function persist(exerciseName: string, row: SetRow) {
     if (!logId) return
-    await upsertSet({
-      log_id: logId,
-      exercise_name: exerciseName,
-      set_number: row.set_number,
-      kg: row.kg === '' ? null : Number(row.kg),
-      reps: row.reps === '' ? null : Number(row.reps),
-      failed: row.failed,
-      completed: row.completed,
-    })
+    try {
+      await upsertSet({
+        log_id: logId,
+        exercise_name: exerciseName,
+        set_number: row.set_number,
+        kg: row.kg === '' ? null : Number(row.kg),
+        reps: row.reps === '' ? null : Number(row.reps),
+        failed: row.failed,
+        completed: row.completed,
+      })
+    } catch (err) {
+      setSaveError(getErrorMessage(err))
+      return
+    }
     const key = `${exerciseName}-${row.set_number}`
     setSavedPulse(key)
     setTimeout(() => setSavedPulse((p) => (p === key ? null : p)), 500)
@@ -156,7 +169,13 @@ export default function WorkoutLog() {
 
   async function handleFinish() {
     if (navigator.vibrate) navigator.vibrate([30, 40, 60])
-    if (logId) await setLogDuration(logId, elapsed)
+    if (logId) {
+      try {
+        await setLogDuration(logId, elapsed)
+      } catch (err) {
+        setSaveError(getErrorMessage(err))
+      }
+    }
     setFinished(true)
     setTimeout(() => navigate('/'), 1400)
   }
@@ -166,7 +185,7 @@ export default function WorkoutLog() {
     let series = 0
     for (const rows of Object.values(setsByExercise)) {
       for (const row of rows) {
-        if (!row.completed) continue
+        if (row.kg === '' || row.reps === '') continue
         series++
         volume += (Number(row.kg) || 0) * (Number(row.reps) || 0)
       }
@@ -174,12 +193,16 @@ export default function WorkoutLog() {
     return { volumeKg: volume, seriesDone: series }
   }, [setsByExercise])
 
-  if (loading || !routine) {
+  if (loading) {
     return (
       <div className="flex-1 px-5 py-6">
         <GlassCard className="h-24 animate-pulse" />
       </div>
     )
+  }
+
+  if (!routine) {
+    return <div className="flex-1 px-5 py-6 text-sm text-red-400">{loadError ?? 'No se pudo cargar el entreno.'}</div>
   }
 
   return (
@@ -224,6 +247,11 @@ export default function WorkoutLog() {
             <X size={16} />
           </motion.button>
         </GlassCard>
+        {saveError && (
+          <p className="mt-2 rounded-xl bg-red-400/10 px-3 py-2 text-xs text-red-400">
+            No se pudo guardar: {saveError}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-6 px-5 pb-6">

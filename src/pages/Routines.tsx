@@ -4,15 +4,18 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GlassCard, Page } from '../components/ui'
 import { listRoutines } from '../lib/api'
+import { getErrorMessage } from '../lib/errors'
 import type { Routine } from '../types'
 
 export default function Routines() {
   const [routines, setRoutines] = useState<Routine[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     listRoutines()
       .then(setRoutines)
+      .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false))
   }, [])
 
@@ -33,7 +36,11 @@ export default function Routines() {
 
       {loading && <GlassCard className="h-20 animate-pulse" />}
 
-      {!loading && routines.length === 0 && (
+      {error && (
+        <GlassCard className="mb-3 p-4 text-sm text-red-400">No se pudo cargar: {error}</GlassCard>
+      )}
+
+      {!loading && !error && routines.length === 0 && (
         <GlassCard className="flex flex-col items-center gap-3 p-6 text-center">
           <Dumbbell size={28} className="text-white/40" />
           <p className="text-dim">Crea tu primera rutina para empezar.</p>

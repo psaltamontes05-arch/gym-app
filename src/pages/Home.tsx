@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GlassCard, Page } from '../components/ui'
 import { listLogsWithSetsInRange, listRoutines } from '../lib/api'
+import { getErrorMessage } from '../lib/errors'
 import { computeStreakWeeks, summarizeLogs } from '../lib/stats'
 import type { LogWithSets, Routine } from '../types'
 
@@ -36,6 +37,7 @@ export default function Home() {
   const [routines, setRoutines] = useState<Routine[]>([])
   const [logs, setLogs] = useState<LogWithSets[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const today = useMemo(() => new Date(), [])
   const date = useMemo(todayStr, [])
 
@@ -47,6 +49,7 @@ export default function Home() {
         setRoutines(r)
         setLogs(l)
       })
+      .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false))
   }, [today])
 
@@ -97,7 +100,11 @@ export default function Home() {
 
       {loading && <GlassCard className="mb-5 h-20 animate-pulse" />}
 
-      {!loading && (
+      {error && (
+        <GlassCard className="mb-5 p-4 text-sm text-red-400">No se pudo cargar: {error}</GlassCard>
+      )}
+
+      {!loading && !error && (
         <GlassCard className="mb-5 flex items-center justify-between p-4">
           <div>
             <div className="flex items-center gap-1.5 text-[11px] text-dim">
@@ -129,7 +136,7 @@ export default function Home() {
         </GlassCard>
       )}
 
-      {!loading && routines.length === 0 && (
+      {!loading && !error && routines.length === 0 && (
         <GlassCard className="mb-5 flex flex-col items-center gap-3 p-6 text-center">
           <Dumbbell size={28} className="text-white/40" />
           <p className="text-dim">Aún no tienes rutinas.</p>

@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Clock, Dumbbell, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { GlassCard, Page, PrimaryButton, TextInput } from '../components/ui'
 import {
   addExercise,
@@ -28,11 +29,14 @@ export default function RoutineEditor() {
   const [loading, setLoading] = useState(!isNew)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (!routineId) return
     getRoutine(routineId)
       .then(setRoutine)
+      .catch((err) => setError(getErrorMessage(err)))
       .finally(() => setLoading(false))
   }, [routineId])
 
@@ -67,7 +71,6 @@ export default function RoutineEditor() {
   }
 
   async function handleUpdateRest(exerciseId: string, seconds: number) {
-    await updateExercise(exerciseId, { rest_seconds: seconds })
     setRoutine((r) =>
       r
         ? {
@@ -78,10 +81,14 @@ export default function RoutineEditor() {
           }
         : r,
     )
+    try {
+      await updateExercise(exerciseId, { rest_seconds: seconds })
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
   }
 
   async function handleUpdateSets(exerciseId: string, sets: number) {
-    await updateExercise(exerciseId, { target_sets: sets })
     setRoutine((r) =>
       r
         ? {
@@ -92,18 +99,35 @@ export default function RoutineEditor() {
           }
         : r,
     )
+    try {
+      await updateExercise(exerciseId, { target_sets: sets })
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
   }
 
   async function handleDeleteExercise(exerciseId: string) {
-    await deleteExercise(exerciseId)
-    setRoutine((r) => (r ? { ...r, exercises: r.exercises.filter((ex) => ex.id !== exerciseId) } : r))
+    setError(null)
+    try {
+      await deleteExercise(exerciseId)
+      setRoutine((r) => (r ? { ...r, exercises: r.exercises.filter((ex) => ex.id !== exerciseId) } : r))
+    } catch (err) {
+      setError(getErrorMessage(err))
+    }
   }
 
   async function handleDeleteRoutine() {
     if (!routine) return
-    if (!confirm(`¿Eliminar la rutina "${routine.name}"? Esto no se puede deshacer.`)) return
-    await deleteRoutine(routine.id)
-    navigate('/entrenamiento', { replace: true })
+    setDeleting(true)
+    setError(null)
+    try {
+      await deleteRoutine(routine.id)
+      navigate('/entrenamiento', { replace: true })
+    } catch (err) {
+      setError(getErrorMessage(err))
+      setDeleting(false)
+      setConfirmingDelete(false)
+    }
   }
 
   if (isNew) {
@@ -140,10 +164,18 @@ export default function RoutineEditor() {
     )
   }
 
-  if (loading || !routine) {
+  if (loading) {
     return (
       <Page>
         <GlassCard className="h-24 animate-pulse" />
+      </Page>
+    )
+  }
+
+  if (!routine) {
+    return (
+      <Page>
+        <p className="text-sm text-red-400">{error ?? 'No se pudo cargar esta rutina.'}</p>
       </Page>
     )
   }
@@ -231,11 +263,19 @@ export default function RoutineEditor() {
 
       <motion.button
         whileTap={{ scale: 0.97 }}
-        onClick={handleDeleteRoutine}
+        onClick={() => setConfirmingDelete(true)}
         className="mt-8 self-start text-sm text-red-400"
       >
         Eliminar rutina
       </motion.button>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        title={`¿Eliminar "${routine.name}"?`}
+        description={deleting ? 'Eliminando...' : 'Se borrará la rutina y sus ejercicios. Esto no se puede deshacer.'}
+        onConfirm={handleDeleteRoutine}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </Page>
   )
 }

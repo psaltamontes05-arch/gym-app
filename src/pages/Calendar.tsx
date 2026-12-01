@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import DurationChart from '../components/DurationChart'
 import { listLogsInRange } from '../lib/api'
+import { getErrorMessage } from '../lib/errors'
 import { computeRestDays, computeStreakWeeks } from '../lib/stats'
 import { supabase } from '../lib/supabase'
 import { GlassCard, Page } from '../components/ui'
@@ -31,6 +32,7 @@ export default function Calendar() {
   const [logs, setLogs] = useState<LogWithSets[]>([])
   const [statsLogs, setStatsLogs] = useState<LogWithSets[]>([])
   const [email, setEmail] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const gridStart = startOfWeek(startOfMonth(month), { weekStartsOn: 1 })
   const gridEnd = endOfWeek(endOfMonth(month), { weekStartsOn: 1 })
@@ -41,13 +43,17 @@ export default function Calendar() {
   }, [])
 
   useEffect(() => {
-    listLogsInRange(format(gridStart, 'yyyy-MM-dd'), format(gridEnd, 'yyyy-MM-dd')).then(setLogs)
+    listLogsInRange(format(gridStart, 'yyyy-MM-dd'), format(gridEnd, 'yyyy-MM-dd'))
+      .then(setLogs)
+      .catch((err) => setError(getErrorMessage(err)))
   }, [gridStart, gridEnd])
 
   useEffect(() => {
     const start = format(new Date(Date.now() - 1000 * 60 * 60 * 24 * 120), 'yyyy-MM-dd')
     const end = format(new Date(), 'yyyy-MM-dd')
-    listLogsInRange(start, end).then(setStatsLogs)
+    listLogsInRange(start, end)
+      .then(setStatsLogs)
+      .catch((err) => setError(getErrorMessage(err)))
   }, [])
 
   const logsByDate = useMemo(() => {
@@ -71,6 +77,10 @@ export default function Calendar() {
         <h1 className="text-[28px] font-bold tracking-tight text-white">Perfil</h1>
         {email && <span className="max-w-[140px] truncate text-xs text-dim">{email}</span>}
       </div>
+
+      {error && (
+        <GlassCard className="mb-5 p-4 text-sm text-red-400">No se pudo cargar: {error}</GlassCard>
+      )}
 
       <div className="mb-5 flex gap-3">
         <GlassCard className="flex flex-1 items-center gap-3 p-4">

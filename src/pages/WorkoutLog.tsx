@@ -1,16 +1,24 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Dumbbell, Plus } from 'lucide-react'
+import { Check, ChevronLeft, Dumbbell, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import RestTimer from '../components/RestTimer'
-import { GlassCard, Page, PrimaryButton } from '../components/ui'
-import { getRoutine, listSetsForLog, startOrGetLogForDate, upsertSet } from '../lib/api'
+import { GlassCard } from '../components/ui'
+import { getPreviousLog, getRoutine, listSetsForLog, startOrGetLogForDate, upsertSet } from '../lib/api'
 import type { RoutineWithExercises, WorkoutSet } from '../types'
 
-type SetRow = { set_number: number; kg: string; reps: string; failed: boolean }
+type SetRow = { set_number: number; kg: string; reps: string; failed: boolean; completed: boolean }
+type PreviousMap = Record<string, Record<number, { kg: number | null; reps: number | null }>>
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10)
+}
+
+function formatDuration(totalSeconds: number) {
+  if (totalSeconds < 60) return `${totalSeconds}s`
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
+  return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
 export default function WorkoutLog() {
@@ -19,10 +27,18 @@ export default function WorkoutLog() {
   const [routine, setRoutine] = useState<RoutineWithExercises | null>(null)
   const [logId, setLogId] = useState<string | null>(null)
   const [setsByExercise, setSetsByExercise] = useState<Record<string, SetRow[]>>({})
+  const [previous, setPrevious] = useState<PreviousMap>({})
   const [loading, setLoading] = useState(true)
   const [savedPulse, setSavedPulse] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
   const date = useMemo(todayStr, [])
+
+  useEffect(() => {
+    const started = Date.now()
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000)
+    return () => clearInterval(t)
+  }, [])
 
   useEffect(() => {
     if (!routineId) return
@@ -32,6 +48,14 @@ export default function WorkoutLog() {
       const log = await startOrGetLogForDate(routineId, date)
       setLogId(log.id)
       const existing = await listSetsForLog(log.id)
+      const prevLog = await getPreviousLog(routineId, date)
+
+      const prevMap: PreviousMap = {}
+      for (const s of prevLog?.sets ?? []) {
+        prevMap[s.exercise_name] ??= {}
+        prevMap[s.exercise_name][s.set_number] = { kg: s.kg, reps: s.reps }
+      }
+      setPrevious(prevMap)
 
       const map: Record<string, SetRow[]> = {}
       for (const ex of r.exercises) {
@@ -47,6 +71,7 @@ export default function WorkoutLog() {
             kg: found?.kg != null ? String(found.kg) : '',
             reps: found?.reps != null ? String(found.reps) : '',
             failed: found?.failed ?? false,
+            completed: found?.completed ?? false,
           })
         }
         map[ex.name] = rows
@@ -65,6 +90,7 @@ export default function WorkoutLog() {
       kg: row.kg === '' ? null : Number(row.kg),
       reps: row.reps === '' ? null : Number(row.reps),
       failed: row.failed,
+      completed: row.completed,
     })
     const key = `${exerciseName}-${row.set_number}`
     setSavedPulse(key)
@@ -80,13 +106,31 @@ export default function WorkoutLog() {
     })
   }
 
+  function toggleComplete(exerciseName: string, row: SetRow) {
+    const prevForRow = previous[exerciseName]?.[row.set_number]
+    const willComplete = !row.completed
+    const patch: Partial<SetRow> = { completed: willComplete }
+    if (willComplete && row.kg === '' && prevForRow?.kg != null) patch.kg = String(prevForRow.kg)
+    if (willComplete && row.reps === '' && prevForRow?.reps != null) patch.reps = String(prevForRow.reps)
+    const nextRow = { ...row, ...patch }
+    updateRow(exerciseName, row.set_number, patch)
+    if (navigator.vibrate) navigator.vibrate(willComplete ? 20 : 10)
+    persist(exerciseName, nextRow)
+  }
+
+  function toggleFailed(exerciseName: string, row: SetRow) {
+    const nextRow = { ...row, failed: !row.failed }
+    updateRow(exerciseName, row.set_number, { failed: nextRow.failed })
+    persist(exerciseName, nextRow)
+  }
+
   function addSetRow(exerciseName: string) {
     setSetsByExercise((prev) => {
       const rows = prev[exerciseName]
       const nextNumber = rows.length + 1
       return {
         ...prev,
-        [exerciseName]: [...rows, { set_number: nextNumber, kg: '', reps: '', failed: true }],
+        [exerciseName]: [...rows, { set_number: nextNumber, kg: '', reps: '', failed: false, completed: false }],
       }
     })
   }
@@ -97,46 +141,97 @@ export default function WorkoutLog() {
     setTimeout(() => navigate('/'), 1400)
   }
 
+  const { volumeKg, seriesDone } = useMemo(() => {
+    let volume = 0
+    let series = 0
+    for (const rows of Object.values(setsByExercise)) {
+      for (const row of rows) {
+        if (!row.completed) continue
+        series++
+        volume += (Number(row.kg) || 0) * (Number(row.reps) || 0)
+      }
+    }
+    return { volumeKg: volume, seriesDone: series }
+  }, [setsByExercise])
+
   if (loading || !routine) {
     return (
-      <Page>
+      <div className="flex-1 px-5 py-6">
         <GlassCard className="h-24 animate-pulse" />
-      </Page>
+      </div>
     )
   }
 
   return (
-    <Page>
-      <div className="mb-1 flex items-center gap-3">
-        <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-          style={{ background: `${routine.color}26`, color: routine.color }}
-        >
-          <Dumbbell size={20} strokeWidth={2.2} />
-        </span>
-        <h1 className="text-[26px] font-bold tracking-tight text-white">{routine.name}</h1>
-      </div>
-      <p className="mb-6 ml-14 text-sm capitalize text-dim">
-        {new Date(date).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
-      </p>
+    <div className="flex flex-1 flex-col">
+      <div className="sticky top-0 z-20 bg-[#050505]/90 px-5 pb-3 pt-5 backdrop-blur-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <motion.button
+            whileTap={{ scale: 0.9 }}
+            onClick={() => navigate('/entrenamiento')}
+            className="flex items-center gap-0.5 text-white/60"
+          >
+            <ChevronLeft size={20} />
+            <span className="font-medium text-white">{routine.name}</span>
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={handleFinish}
+            className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black"
+          >
+            Terminar
+          </motion.button>
+        </div>
 
-      <div className="flex flex-col gap-6">
+        <GlassCard className="flex items-center justify-between px-4 py-3">
+          <div>
+            <div className="text-[11px] text-dim">Duración</div>
+            <div className="font-semibold text-white">{formatDuration(elapsed)}</div>
+          </div>
+          <div>
+            <div className="text-[11px] text-dim">Volumen</div>
+            <div className="font-semibold text-white">{volumeKg} kg</div>
+          </div>
+          <div>
+            <div className="text-[11px] text-dim">Series</div>
+            <div className="font-semibold text-white">{seriesDone}</div>
+          </div>
+          <motion.button
+            whileTap={{ scale: 0.85 }}
+            onClick={() => navigate('/entrenamiento')}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-white/40"
+          >
+            <X size={16} />
+          </motion.button>
+        </GlassCard>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-6 px-5 pb-6">
         {routine.exercises.map((ex) => (
           <div key={ex.id}>
-            <div className="mb-2.5 flex items-center justify-between">
-              <h2 className="font-medium text-white">{ex.name}</h2>
+            <div className="mb-2.5 flex items-center gap-2.5">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                style={{ background: `${routine.color}26`, color: routine.color }}
+              >
+                <Dumbbell size={14} strokeWidth={2.2} />
+              </span>
+              <h2 className="flex-1 font-medium text-white">{ex.name}</h2>
               <RestTimer seconds={ex.rest_seconds} />
             </div>
 
             <GlassCard className="overflow-hidden p-0">
-              <div className="grid grid-cols-[52px_1fr_1fr] bg-white/5 px-4 py-2.5 text-[11px] font-medium tracking-wide text-white/35">
+              <div className="grid grid-cols-[32px_1fr_52px_52px_32px] items-center gap-2 bg-white/5 px-3 py-2 text-[10px] font-medium tracking-wide text-white/35">
                 <span>SERIE</span>
+                <span>ANTERIOR</span>
                 <span>KG</span>
                 <span>REPS</span>
+                <span />
               </div>
               <AnimatePresence initial={false}>
                 {setsByExercise[ex.name]?.map((row) => {
                   const key = `${ex.name}-${row.set_number}`
+                  const prevForRow = previous[ex.name]?.[row.set_number]
                   return (
                     <motion.div
                       key={row.set_number}
@@ -144,13 +239,26 @@ export default function WorkoutLog() {
                       animate={{
                         opacity: 1,
                         height: 'auto',
-                        backgroundColor: savedPulse === key ? 'rgba(52,211,153,0.08)' : 'rgba(255,255,255,0)',
+                        backgroundColor: row.completed
+                          ? 'rgba(52,211,153,0.07)'
+                          : savedPulse === key
+                            ? 'rgba(255,255,255,0.06)'
+                            : 'rgba(255,255,255,0)',
                       }}
-                      transition={{ duration: 0.35 }}
-                      className="grid grid-cols-[52px_1fr_1fr] items-center border-t border-white/5 px-4 py-2.5"
+                      transition={{ duration: 0.3 }}
+                      className="grid grid-cols-[32px_1fr_52px_52px_32px] items-center gap-2 border-t border-white/5 px-3 py-2"
                     >
-                      <span className={row.failed ? 'font-semibold text-red-400' : 'text-white'}>
+                      <motion.button
+                        whileTap={{ scale: 0.85 }}
+                        onClick={() => toggleFailed(ex.name, row)}
+                        className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                          row.failed ? 'bg-red-400/15 text-red-400' : 'text-white/70'
+                        }`}
+                      >
                         {row.failed ? 'F' : row.set_number}
+                      </motion.button>
+                      <span className="truncate text-xs text-white/30">
+                        {prevForRow && prevForRow.kg != null ? `${prevForRow.kg}kg x ${prevForRow.reps}` : '—'}
                       </span>
                       <input
                         inputMode="decimal"
@@ -158,7 +266,7 @@ export default function WorkoutLog() {
                         value={row.kg}
                         onChange={(e) => updateRow(ex.name, row.set_number, { kg: e.target.value })}
                         onBlur={() => persist(ex.name, setsByExercise[ex.name].find((r) => r.set_number === row.set_number)!)}
-                        className="w-16 bg-transparent text-white placeholder:text-white/20 outline-none"
+                        className="w-full rounded-lg bg-white/5 px-2 py-1.5 text-center text-white placeholder:text-white/20 outline-none"
                       />
                       <input
                         inputMode="numeric"
@@ -166,27 +274,32 @@ export default function WorkoutLog() {
                         value={row.reps}
                         onChange={(e) => updateRow(ex.name, row.set_number, { reps: e.target.value })}
                         onBlur={() => persist(ex.name, setsByExercise[ex.name].find((r) => r.set_number === row.set_number)!)}
-                        className="w-16 bg-transparent text-white placeholder:text-white/20 outline-none"
+                        className="w-full rounded-lg bg-white/5 px-2 py-1.5 text-center text-white placeholder:text-white/20 outline-none"
                       />
+                      <motion.button
+                        whileTap={{ scale: 0.8 }}
+                        onClick={() => toggleComplete(ex.name, row)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                          row.completed ? 'bg-emerald-400 text-black' : 'bg-white/5 text-white/25'
+                        }`}
+                      >
+                        <Check size={14} strokeWidth={3} />
+                      </motion.button>
                     </motion.div>
                   )
                 })}
               </AnimatePresence>
             </GlassCard>
             <motion.button
-              whileTap={{ scale: 0.96 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => addSetRow(ex.name)}
-              className="mt-2 flex items-center gap-1 text-sm text-white/35"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-white/5 py-2.5 text-sm text-white/50"
             >
-              <Plus size={14} /> serie extra / fallo
+              <Plus size={14} /> Agregar serie
             </motion.button>
           </div>
         ))}
       </div>
-
-      <PrimaryButton onClick={handleFinish} className="mt-8">
-        Terminar entreno
-      </PrimaryButton>
 
       <AnimatePresence>
         {finished && (
@@ -215,6 +328,6 @@ export default function WorkoutLog() {
           </motion.div>
         )}
       </AnimatePresence>
-    </Page>
+    </div>
   )
 }

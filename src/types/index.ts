@@ -31,6 +31,7 @@ export type WorkoutSet = {
   kg: number | null
   reps: number | null
   failed: boolean
+  completed: boolean
 }
 
 export type RoutineWithExercises = Routine & { exercises: RoutineExercise[] }

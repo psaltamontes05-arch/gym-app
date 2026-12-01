@@ -99,6 +99,21 @@ export async function upsertSet(set: Partial<WorkoutSet> & { log_id: string; exe
   return data
 }
 
+export async function getPreviousLog(routineId: string, beforeDate: string): Promise<LogWithSets | null> {
+  const { data: log, error } = await supabase
+    .from('workout_logs')
+    .select('*')
+    .eq('routine_id', routineId)
+    .lt('date', beforeDate)
+    .order('date', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!log) return null
+  const sets = await listSetsForLog(log.id)
+  return { ...log, sets }
+}
+
 export async function listLogsInRange(startDate: string, endDate: string): Promise<LogWithSets[]> {
   const { data, error } = await supabase
     .from('workout_logs')

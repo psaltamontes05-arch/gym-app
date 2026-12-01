@@ -33,6 +33,7 @@ create table workout_sets (
   kg numeric,
   reps int,
   failed boolean not null default false,
+  completed boolean not null default false,
   unique (log_id, exercise_name, set_number)
 );
 

@@ -148,3 +148,14 @@ export async function listLogsInRange(startDate: string, endDate: string): Promi
   if (error) throw error
   return data as unknown as LogWithSets[]
 }
+
+export async function listLogsWithSetsInRange(startDate: string, endDate: string): Promise<LogWithSets[]> {
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select('*, routine:routines(*), sets:workout_sets(*)')
+    .gte('date', startDate)
+    .lte('date', endDate)
+    .order('date')
+  if (error) throw error
+  return data as unknown as LogWithSets[]
+}

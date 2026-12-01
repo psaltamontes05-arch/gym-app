@@ -1,4 +1,17 @@
 import { differenceInCalendarWeeks, isSameWeek, startOfWeek, subDays } from 'date-fns'
+import type { LogWithSets } from '../types'
+
+export function summarizeLogs(logs: LogWithSets[]) {
+  let volume = 0
+  let duration = 0
+  for (const log of logs) {
+    for (const s of log.sets ?? []) {
+      volume += (s.kg ?? 0) * (s.reps ?? 0)
+    }
+    duration += log.duration_seconds ?? 0
+  }
+  return { workouts: logs.length, volume, duration }
+}
 
 export function computeStreakWeeks(datesWithWorkout: Set<string>, today: Date): number {
   let streak = 0

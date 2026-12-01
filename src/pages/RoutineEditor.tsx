@@ -22,6 +22,7 @@ export default function RoutineEditor() {
   const [routine, setRoutine] = useState<RoutineWithExercises | null>(null)
   const [newExerciseName, setNewExerciseName] = useState('')
   const [loading, setLoading] = useState(!isNew)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!routineId) return
@@ -33,15 +34,27 @@ export default function RoutineEditor() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) return
-    const created = await createRoutine(name.trim(), color)
-    navigate(`/entrenamiento/${created.id}`, { replace: true })
+    setError(null)
+    try {
+      const created = await createRoutine(name.trim(), color)
+      navigate(`/entrenamiento/${created.id}`, { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al crear la rutina')
+    }
   }
 
   async function handleAddExercise(e: React.FormEvent) {
     e.preventDefault()
     if (!newExerciseName.trim() || !routine) return
-    const position = routine.exercises.length
-    const exercise = await addExercise(routine.id, newExerciseName.trim(), position)
+    setError(null)
+    let exercise
+    try {
+      const position = routine.exercises.length
+      exercise = await addExercise(routine.id, newExerciseName.trim(), position)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al añadir el ejercicio')
+      return
+    }
     setRoutine({ ...routine, exercises: [...routine.exercises, exercise] })
     setNewExerciseName('')
   }
@@ -109,6 +122,7 @@ export default function RoutineEditor() {
               />
             ))}
           </div>
+          {error && <p className="text-sm text-red-400">{error}</p>}
           <button type="submit" className="rounded-lg bg-blue-600 py-3 font-medium text-white">
             Crear rutina
           </button>
@@ -178,6 +192,7 @@ export default function RoutineEditor() {
           +
         </button>
       </form>
+      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
 
       <button onClick={handleDeleteRoutine} className="mt-8 text-sm text-red-400">
         Eliminar rutina

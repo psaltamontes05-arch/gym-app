@@ -8,6 +8,7 @@ import {
   getRoutine,
   updateExercise,
 } from '../lib/api'
+import { getErrorMessage } from '../lib/errors'
 import type { RoutineWithExercises } from '../types'
 
 const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4']
@@ -39,7 +40,7 @@ export default function RoutineEditor() {
       const created = await createRoutine(name.trim(), color)
       navigate(`/entrenamiento/${created.id}`, { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al crear la rutina')
+      setError(getErrorMessage(err))
     }
   }
 
@@ -52,7 +53,7 @@ export default function RoutineEditor() {
       const position = routine.exercises.length
       exercise = await addExercise(routine.id, newExerciseName.trim(), position)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al añadir el ejercicio')
+      setError(getErrorMessage(err))
       return
     }
     setRoutine({ ...routine, exercises: [...routine.exercises, exercise] })

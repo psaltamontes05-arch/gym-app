@@ -32,6 +32,7 @@ export default function WorkoutLog() {
   const [savedPulse, setSavedPulse] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [restTrigger, setRestTrigger] = useState<Record<string, number>>({})
   const date = useMemo(todayStr, [])
 
   useEffect(() => {
@@ -116,6 +117,9 @@ export default function WorkoutLog() {
     updateRow(exerciseName, row.set_number, patch)
     if (navigator.vibrate) navigator.vibrate(willComplete ? 20 : 10)
     persist(exerciseName, nextRow)
+    if (willComplete) {
+      setRestTrigger((prev) => ({ ...prev, [exerciseName]: (prev[exerciseName] ?? 0) + 1 }))
+    }
   }
 
   function toggleFailed(exerciseName: string, row: SetRow) {
@@ -217,7 +221,7 @@ export default function WorkoutLog() {
                 <Dumbbell size={14} strokeWidth={2.2} />
               </span>
               <h2 className="flex-1 font-medium text-white">{ex.name}</h2>
-              <RestTimer seconds={ex.rest_seconds} />
+              <RestTimer seconds={ex.rest_seconds} autoStart={restTrigger[ex.name]} />
             </div>
 
             <GlassCard className="overflow-hidden p-0">

@@ -7,10 +7,22 @@ const STROKE = 3
 const RADIUS = (SIZE - STROKE) / 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
-export default function RestTimer({ seconds }: { seconds: number }) {
+export default function RestTimer({ seconds, autoStart }: { seconds: number; autoStart?: number }) {
   const [remaining, setRemaining] = useState<number | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [done, setDone] = useState(false)
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true
+      return
+    }
+    if (autoStart === undefined) return
+    setDone(false)
+    setRemaining(seconds)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart])
 
   useEffect(() => {
     if (remaining === null) return
